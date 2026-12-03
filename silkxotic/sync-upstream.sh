@@ -21,7 +21,8 @@
 # the set the collision check below actually protects):
 #
 #     drivers/block/zram/zram_drv.c
-#     drivers/scsi/ufs/ufshcd.{c,h}, ufs-debugfs.c (v1.3.5 error handler on WQ_MEM_RECLAIM)
+#     drivers/scsi/ufs/ufshcd.{c,h}, ufs-debugfs.c (v1.3.5 error handler on WQ_MEM_RECLAIM;
+#                                                   v1.4.4 panic_on_reset guard in ufshcd.c)
 #     fs/stat.c                                    (17.0: newfstat calls ksu_handle_newfstat_ret)
 #     scripts/extract-cert.c                       (17.0: builds against OpenSSL 4 / OPENSSL_NO_ENGINE)
 #     lib/lz4/*, include/linux/lz4.h               (17.0: LZ4 v1.10.0 import + kernel-stack fixes)

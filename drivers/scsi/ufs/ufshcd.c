@@ -7089,6 +7089,21 @@ out:
  * ufshcd_err_handler - handle UFS errors that require s/w attention
  * @work: pointer to work structure
  */
+/*
+ * The device runs a volatile write cache (cache_type "write back") and
+ * ufshcd_reset_and_restore() pulses RST_n, which drops it. Writes the device
+ * already completed are then gone while filesystems still believe they
+ * landed, and their next checkpoint makes that permanent: on 2026-11-28 f2fs
+ * inodes read back as zeros through dm-default-key (random node footers) and
+ * stayed broken across reboots. Panicking instead, without a sync, makes the
+ * filesystems remount from their last flushed checkpoint. Resets during boot
+ * are left alone. /sys/module/ufshcd_core/parameters/panic_on_reset
+ */
+static bool panic_on_reset = true;
+module_param(panic_on_reset, bool, 0644);
+MODULE_PARM_DESC(panic_on_reset,
+		 "Panic instead of resetting the UFS device from the error handler");
+
 static void ufshcd_err_handler(struct work_struct *work)
 {
 	struct ufs_hba *hba;
@@ -7264,6 +7279,10 @@ skip_pending_xfer_clear:
 						    (1UL << (hba->nutrs - 1)));
 
 		spin_unlock_irqrestore(hba->host->host_lock, flags);
+		if (panic_on_reset && system_state == SYSTEM_RUNNING)
+			panic("%s: UFS error recovery needs a device reset, which drops its write cache (saved_err 0x%x uic 0x%x force %d)",
+			      dev_name(hba->dev), hba->saved_err,
+			      hba->saved_uic_err, hba->force_host_reset);
 		err = ufshcd_reset_and_restore(hba);
 		spin_lock_irqsave(hba->host->host_lock, flags);
 		if (err) {
