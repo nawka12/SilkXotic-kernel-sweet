@@ -18,6 +18,12 @@
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
 sleep 5
 echo 1     > /proc/sys/kernel/hung_task_panic
+# hung_task_selective_monitoring: Qualcomm addition, defaults to 1. When set, khungtaskd
+# only checks tasks whose /proc/PID/hang_detection_enabled is true -- and on this device
+# NOTHING sets it, so the count is zero and khungtaskd checks NO tasks at all. That is why
+# hung_task_panic=1 sat armed through freezes #6/#7/#8 and never fired: the detector was
+# never looking. Verified 2026-09-13: sysctl was 1, enabled-task count was 0.
+echo 0     > /proc/sys/kernel/hung_task_selective_monitoring
 echo 120   > /proc/sys/kernel/hung_task_timeout_secs
 echo 65535 > /proc/sys/kernel/hung_task_warnings
 echo 1     > /proc/sys/kernel/panic_on_rcu_stall
@@ -54,3 +60,9 @@ KLOG=/data/local/tmp/kmsg.log
     sleep 1
   done
 ) &
+
+# --- wedge sampler (freezes #5-#8) ---
+# Fork-free /proc sampler; see wedge-sampler.sh for what it records and why it
+# may not fork. Started here so it is already running before the next wedge.
+MODDIR=${0%/*}
+[ -x "$MODDIR/wedge-sampler.sh" ] && "$MODDIR/wedge-sampler.sh" &
