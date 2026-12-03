@@ -52,14 +52,30 @@ echo 1     > /proc/sys/kernel/panic_on_rcu_stall
 # /dev/kmsg restarts at the oldest retained record, so expect ~1 MB of overlap per
 # rotation -- harmless. Records carry <prio>,<seq>,<monotonic_us>, so they align to
 # the freeze onset directly.
+#
+# Keeps KLOG_KEEP old files (.1 newest). A boot writes ~54 MB/day, so 4 backups cover
+# ~4-5 days -- one backup could not reach back to the 2026-11-28 UFS reset from 12-03.
 KLOG=/data/local/tmp/kmsg.log
+KLOG_KEEP=4
 (
   while true; do
+    i=$KLOG_KEEP
+    while [ $i -gt 1 ]; do
+      mv -f "$KLOG.$((i - 1))" "$KLOG.$i" 2>/dev/null
+      i=$((i - 1))
+    done
     mv -f "$KLOG" "$KLOG.1" 2>/dev/null
     head -c 67108864 /dev/kmsg > "$KLOG" 2>/dev/null
     sleep 1
   done
 ) &
+
+# --- persistent logcat (replaces logcatd) ---
+# A17 dropped /system/etc/init/logcatd.rc, so persist.logd.logpersistd=logcatd does
+# nothing and /data/misc/logd stopped growing on 2026-11-05. logcat appends to the file
+# and rotates it itself: 128 x 4 MB = 512 MB, the old logcatd budget -- ~15 h at the
+# ~34 MB/h this ROM logs. logcat.log.001 .. .128, oldest last.
+logcat -b all -v threadtime -f /data/local/tmp/logcat.log -r 4096 -n 128 &
 
 # --- wedge sampler (freezes #5-#8) ---
 # Fork-free /proc sampler; see wedge-sampler.sh for what it records and why it
