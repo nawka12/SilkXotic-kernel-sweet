@@ -8123,11 +8123,32 @@ static int ufshcd_reset_and_restore(struct ufs_hba *hba)
  */
 static int ufshcd_eh_host_reset_handler(struct scsi_cmnd *cmd)
 {
-	int err = SUCCESS;
+	int err = SUCCESS, tag;
 	unsigned long flags;
 	struct ufs_hba *hba;
 
 	hba = shost_priv(cmd->device->host);
+
+	/*
+	 * Name the command that escalated to a host reset, plus everything still
+	 * in flight, so a panic_on_reset post-mortem can tell a runtime-PM START
+	 * STOP UNIT on the device W-LUN from an RPMB or data-LUN timeout.
+	 * ufshcd_abort() jumps straight here for W-LUN commands without logging.
+	 */
+	spin_lock_irqsave(hba->host->host_lock, flags);
+	dev_err(hba->dev, "%s: lun 0x%llx op 0x%02x pm_op %d dev_pwr %d link %d state %d outstanding 0x%lx\n",
+		__func__, cmd->device->lun, cmd->cmnd ? cmd->cmnd[0] : 0,
+		hba->pm_op_in_progress, hba->curr_dev_pwr_mode,
+		hba->uic_link_state, hba->ufshcd_state, hba->outstanding_reqs);
+	for_each_set_bit(tag, &hba->outstanding_reqs, hba->nutrs) {
+		struct ufshcd_lrb *lrbp = &hba->lrb[tag];
+
+		dev_err(hba->dev, "%s:   tag %d lun 0x%02x op 0x%02x age %lld ms\n",
+			__func__, tag, lrbp->lun,
+			lrbp->cmd && lrbp->cmd->cmnd ? lrbp->cmd->cmnd[0] : 0,
+			ktime_ms_delta(ktime_get(), lrbp->issue_time_stamp));
+	}
+	spin_unlock_irqrestore(hba->host->host_lock, flags);
 
 	/*
 	 * Check if there is any race with fatal error handling.
