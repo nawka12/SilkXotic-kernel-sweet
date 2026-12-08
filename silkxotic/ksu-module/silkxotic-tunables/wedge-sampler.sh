@@ -24,7 +24,8 @@
 #      -> lastpid flat says the same thing from the other side
 #   P  /proc/pressure/{io,cpu} -> tests the storage-stall reading of the
 #      page-hole finding: `full` climbing = everything blocked on I/O
-#   D  /proc/diskstats for dm-41 (/data) -> field 12 is in-flight requests;
+#   D  /proc/diskstats for /data's dm device (looked up once from
+#      /proc/mounts; it moves between ROM builds) -> field 12 is in-flight;
 #      stuck non-zero with writes flat = I/O issued and never completed
 #   V  nr_dirty / nr_writeback from /proc/vmstat -> writeback stuck with dirty
 #      pages piling up is the other half of the storage reading
@@ -41,11 +42,14 @@ for d in /proc/[0-9]*; do
 	if [ "$c" = khungtaskd ]; then PIDS="$PIDS ${d#/proc/}"; break; fi
 done
 
+DATA=dm-44
+while read -r dev mnt _; do [ "$mnt" = /data ] && DATA=${dev##*/}; done < /proc/mounts
+
 exec 9<>"$D/wedge.fifo"
 f=$D/wedge.log
 n=0
 exec 8>"$f"
-print -u8 -r -- "# wedge-sampler start pids=$PIDS"
+print -u8 -r -- "# wedge-sampler start pids=$PIDS data=$DATA"
 
 while :; do
 	read up _ < /proc/uptime
@@ -61,7 +65,7 @@ while :; do
 	done
 
 	while read -r l; do
-		case $l in *" dm-41 "*) print -u8 -r -- "D $l" ;; esac
+		case $l in *" $DATA "*) print -u8 -r -- "D $l" ;; esac
 	done < /proc/diskstats
 
 	while read -r k v; do
