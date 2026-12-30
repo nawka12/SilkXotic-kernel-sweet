@@ -7097,7 +7097,9 @@ out:
  * inodes read back as zeros through dm-default-key (random node footers) and
  * stayed broken across reboots. Panicking instead, without a sync, makes the
  * filesystems remount from their last flushed checkpoint. Resets during boot
- * are left alone. /sys/module/ufshcd_core/parameters/panic_on_reset
+ * are left alone, and so are resets during host suspend/resume: every disk has
+ * synced its cache by then, and ufshcd_resume() recovers from an SSU timeout
+ * through this handler. /sys/module/ufshcd_core/parameters/panic_on_reset
  */
 static bool panic_on_reset = true;
 module_param(panic_on_reset, bool, 0644);
@@ -7279,7 +7281,8 @@ skip_pending_xfer_clear:
 						    (1UL << (hba->nutrs - 1)));
 
 		spin_unlock_irqrestore(hba->host->host_lock, flags);
-		if (panic_on_reset && system_state == SYSTEM_RUNNING)
+		if (panic_on_reset && system_state == SYSTEM_RUNNING &&
+		    !hba->pm_op_in_progress)
 			panic("%s: UFS error recovery needs a device reset, which drops its write cache (saved_err 0x%x uic 0x%x force %d)",
 			      dev_name(hba->dev), hba->saved_err,
 			      hba->saved_uic_err, hba->force_host_reset);
