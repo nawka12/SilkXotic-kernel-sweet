@@ -64,7 +64,10 @@ echo ">>> $(date)  clang: $(clang --version | head -1)"
 echo ">>> LTO: $LTO_MODE"
 echo ">>> .config = ${CONFIGS[*]//$V\//}"
 rm -rf "$OUT" && mkdir -p "$OUT"
-ARCH=arm64 bash scripts/kconfig/merge_config.sh -O "$OUT" "${CONFIGS[@]}"
+# MAKEFLAGS hands the toolchain to merge_config's own `make alldefconfig`: since the
+# 2026-12 sync Kconfig probes $(CC), and with the host gcc it errors out, merge_config
+# ignores that, and nearly every fragment value is silently lost.
+MAKEFLAGS="$TOOLS" ARCH=arm64 bash scripts/kconfig/merge_config.sh -O "$OUT" "${CONFIGS[@]}"
 
 make O="$OUT" ARCH=arm64 $TOOLS olddefconfig
 
